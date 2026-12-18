@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Вправи на увагу</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Стилі для закреслення та обведення у «Коректурній пробі» */
+    .letter-tile {
+      position: relative;
+      user-select: none;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .letter-tile:active {
+      transform: scale(0.94);
+    }
+    .marked-cross::after {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      background:
+        linear-gradient(to top right, transparent calc(50% - 2px), #e11d48 calc(50% - 2px), #e11d48 calc(50% + 2px), transparent calc(50% + 2px)),
+        linear-gradient(to top left, transparent calc(50% - 2px), #e11d48 calc(50% - 2px), #e11d48 calc(50% + 2px), transparent calc(50% + 2px));
+      pointer-events: none;
+    }
+    .marked-circle {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+      box-shadow: inset 0 0 0 3px #2563eb;
+    }
+
+    /* Анімація пульсації для активного диктанту */
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .pulse-soft {
+      animation: pulseSoft 1.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
+  <!-- Верхня панель навігації та загальний лічильник -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          👁️
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900">Вправи на увагу</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">Інтерактивний тренажер концентрації</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-sm font-semibold flex items-center gap-1.5">
+          <span>Бали:</span>
+          <span id="total-score" class="text-base font-extrabold">0</span>
+        </div>
+        <button
+          id="btn-reset-all"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-700 text-sm font-semibold transition"
+          title="Скинути бали та перезапустити поточну гру"
+        >
+          Почати заново
+        </button>
+      </div>
+    </div>
+
+    <!-- Вкладки ігор -->
+    <nav class="max-w-5xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto" aria-label="Навігація між іграми">
+      <button data-game="odd" class="nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-indigo-600 text-white shadow-sm">
+        1. Знайди зайве
+      </button>
+      <button data-game="stroop" class="nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+        2. Кольорові слова
+      </button>
+      <button data-game="proof" class="nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+        3. Коректурна проба
+      </button>
+      <button data-game="dictation" class="nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200">
+        4. Слуховий диктант
+      </button>
+    </nav>
+  </header>
+
+  <!-- Глобальне повідомлення (заміна alert) -->
+  <div id="toast-banner" class="max-w-5xl w-full mx-auto px-4 pt-3 hidden">
+    <div id="toast-inner" class="rounded-2xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3">
+      <span id="toast-text"></span>
+      <button id="toast-close" type="button" class="text-xs font-bold opacity-70 hover:opacity-100">✕</button>
+    </div>
+  </div>
+
+  <!-- Основний контейнер ігор -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+    <!-- ==================== ГРА 1: ЗНАЙДИ ЗАЙВЕ ==================== -->
+    <section id="game-odd" class="game-panel space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
+          <div>
+            <span class="inline-block text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg mb-2">
+              Гра 1 • Зорова увага
+            </span>
+            <h2 class="text-2xl font-bold text-slate-900">Знайди зайве</h2>
+            <p class="text-sm text-slate-600 mt-1">
+              У кожному рядку знайди слово, яке відрізняється однією літерою або не підходить за змістом.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="text-xs font-semibold text-slate-500">Складність:</label>
+            <select id="odd-difficulty" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="easy">Легка (літери)</option>
+              <option value="medium" selected>Середня (змішана)</option>
+              <option value="hard">Складна (пароніми)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3 px-4 rounded-xl bg-slate-50 border border-slate-200 mb-5">
+          <div class="flex items-center gap-4 text-sm font-semibold">
+            <span>Раунд: <strong id="odd-round" class="text-indigo-600">1 / 5</strong></span>
+            <span>Очки гри: <strong id="odd-score" class="text-emerald-600">0</strong></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="odd-hint-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-sm font-semibold transition">
+              💡 Підказка
+            </button>
+            <button id="odd-next-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition hidden">
+              Наступний раунд →
+            </button>
+          </div>
+        </div>
+
+        <p id="odd-hint-box" class="hidden mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-medium"></p>
+
+        <div id="odd-rows" class="space-y-3"></div>
+
+        <div id="odd-summary" class="hidden mt-6 p-5 rounded-2xl bg-indigo-50 border border-indigo-200 text-center space-y-3">
+          <h3 class="text-xl font-bold text-indigo-950">Раунди завершено!</h3>
+          <p id="odd-summary-text" class="text-sm text-indigo-800"></p>
+          <button id="odd-restart-btn" type="button" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition">
+            Зіграти ще раз
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ГРА 2: КОЛЬОРОВІ СЛОВА ==================== -->
+    <section id="game-stroop" class="game-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
+          <div>
+            <span class="inline-block text-xs font-bold uppercase tracking-wider text-purple-600 bg-purple-50 px-2.5 py-1 rounded-lg mb-2">
+              Гра 2 • Тест Струпа
+            </span>
+            <h2 class="text-2xl font-bold text-slate-900">Кольорові слова</h2>
+            <p class="text-sm text-slate-600 mt-1">
+              Натисни кнопку з <strong>кольором шрифту</strong>, яким написано слово (а не значення самого слова!).
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-semibold text-slate-500">Темп:</label>
+            <select id="stroop-mode" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500">
+              <option value="30">30 сек</option>
+              <option value="45" selected>45 сек</option>
+              <option value="60">60 сек</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Час</div>
+            <div id="stroop-timer" class="text-xl font-extrabold text-slate-900">45с</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Правильно</div>
+            <div id="stroop-correct" class="text-xl font-extrabold text-emerald-600">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Помилок</div>
+            <div id="stroop-wrong" class="text-xl font-extrabold text-rose-600">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Точність</div>
+            <div id="stroop-accuracy" class="text-xl font-extrabold text-indigo-600">0%</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 text-white py-10 px-4 flex flex-col items-center justify-center mb-5 min-h-[170px]">
+          <div id="stroop-word" class="text-5xl sm:text-6xl font-black tracking-wide select-none">СИНІЙ</div>
+          <div id="stroop-feedback" class="mt-3 text-sm font-semibold h-5 text-slate-300">Натисни «Старт», щоб почати</div>
+        </div>
+
+        <div id="stroop-buttons" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5"></div>
+
+        <div class="flex flex-wrap justify-center gap-3">
+          <button id="stroop-start-btn" type="button" class="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-sm transition">
+            Почати раунд
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ГРА 3: КОРЕКТУРНА ПРОБА ==================== -->
+    <section id="game-proof" class="game-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
+          <div>
+            <span class="inline-block text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg mb-2">
+              Гра 3 • Концентрація та темп
+            </span>
+            <h2 class="text-2xl font-bold text-slate-900">Коректурна проба</h2>
+            <p class="text-sm text-slate-600 mt-1">
+              За 60 секунд <strong>закресли всі літери «А»</strong> та <strong>обведи всі літери «Б»</strong>.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-semibold text-slate-500">Розмір:</label>
+            <select id="proof-size" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="48" selected>48 літер (6×8)</option>
+              <option value="72">72 літери (8×9)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 py-3 px-4 rounded-xl bg-slate-50 border border-slate-200 mb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold uppercase text-slate-500 mr-1">Інструмент:</span>
+            <button id="tool-cross" type="button" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white shadow-sm transition">
+              ✕ Закреслити «А»
+            </button>
+            <button id="tool-circle" type="button" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
+              ◯ Обвести «Б»
+            </button>
+            <button id="tool-erase" type="button" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">
+              Гумка
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="text-sm font-bold text-slate-800">
+              Таймер: <span id="proof-timer" class="text-blue-600">60с</span>
+            </div>
+            <button id="proof-check-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+              Перевірити
+            </button>
+          </div>
+        </div>
+
+        <div id="proof-grid" class="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-12 gap-2 mb-5"></div>
+
+        <div id="proof-result" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200 text-sm space-y-1"></div>
+      </div>
+    </section>
+
+    <!-- ==================== ГРА 4: СЛУХОВИЙ ДИКТАНТ ==================== -->
+    <section id="game-dictation" class="game-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-4 mb-4">
+          <div>
+            <span class="inline-block text-xs font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg mb-2">
+              Гра 4 • Слухова увага
+            </span>
+            <h2 class="text-2xl font-bold text-slate-900">Слуховий диктант на увагу</h2>
+            <p class="text-sm text-slate-600 mt-1">
+              Слухай слова (або читай підказку на екрані) і натискай <strong>«Плеснути / Спіймати!»</strong>, коли почуєш слово обраної теми.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="dictation-topic" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="animals" selected>Тема: Тварини</option>
+              <option value="fruits">Тема: Фрукти</option>
+            </select>
+            <select id="dictation-speed" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="2600">Повільно</option>
+              <option value="1900" selected>Нормально</option>
+              <option value="1350">Швидко</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-5">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Влучань</div>
+            <div id="dict-hits" class="text-xl font-extrabold text-emerald-600">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Помилок</div>
+            <div id="dict-misses" class="text-xl font-extrabold text-rose-600">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+            <div class="text-xs text-slate-500 font-medium">Пропущено</div>
+            <div id="dict-skipped" class="text-xl font-extrabold text-amber-600">0</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 p-8 text-center mb-5">
+          <div id="dict-status" class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">
+            Готово до запуску
+          </div>
+          <div id="dict-word" class="text-4xl sm:text-5xl font-extrabold text-slate-900 mb-3">
+            —
+          </div>
+          <p id="dict-speech-note" class="text-xs text-slate-600">
+            Озвучування через Web Speech API (якщо голос недоступний, орієнтуйся на екран).
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <button id="dict-start-btn" type="button" class="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition">
+            ▶ Почати диктант
+          </button>
+          <button id="dict-clap-btn" type="button" disabled class="px-7 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-base shadow-sm transition active:scale-95">
+            👏 Плеснути / Спіймати!
+          </button>
+          <button id="dict-stop-btn" type="button" disabled class="px-4 py-3 rounded-xl bg-rose-100 hover:bg-rose-200 disabled:opacity-40 text-rose-800 font-semibold text-sm transition">
+            ⏹ Зупинити
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /**
+     * Глобальний стан додатку
+     */
+    const state = {
+      activeGame: 'odd',
+      totalScore: 0
+    };
+
+    // Допоміжна функція для показів сповіщень (замість alert)
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toast-banner');
+      const inner = document.getElementById('toast-inner');
+      const text = document.getElementById('toast-text');
+
+      const styles = {
+        info: 'bg-indigo-50 border-indigo-200 text-indigo-900',
+        success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        error: 'bg-rose-50 border-rose-200 text-rose-900'
+      };
+
+      inner.className = `rounded-2xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
+      text.textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    function addScore(points) {
+      state.totalScore = Math.max(0, state.totalScore + points);
+      document.getElementById('total-score').textContent = state.totalScore;
+    }
+
+    document.getElementById('toast-close').addEventListener('click', () => {
+      document.getElementById('toast-banner').classList.add('hidden');
+    });
+
+    // Навігація між вкладками
+    function switchGame(gameId) {
+      state.activeGame = gameId;
+      stopDictation();
+      stopStroop();
+
+      document.querySelectorAll('.game-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.id !== `game-${gameId}`);
+      });
+
+      document.querySelectorAll('.nav-tab').forEach(tab => {
+        const isActive = tab.dataset.game === gameId;
+        tab.className = isActive
+          ? 'nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-indigo-600 text-white shadow-sm'
+          : 'nav-tab shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+      });
+    }
+
+    document.querySelectorAll('.nav-tab').forEach(tab => {
+      tab.addEventListener('click', () => switchGame(tab.dataset.game));
+    });
+
+    /* =========================================================================
+       ГРА 1: ЗНАЙДИ ЗАЙВЕ
+       ========================================================================= */
+    const oddBank = {
+      easy: [
+        { words: ['дім', 'дім', 'дим', 'дім', 'дім'], oddIndex: 2, hint: 'Зверни увагу на голосну літеру всередині слова.' },
+        { words: ['кіт', 'кіт', 'кіт', 'кит', 'кіт'], oddIndex: 3, hint: 'Одна з тварин живе у воді, а не на дивані.' },
+        { words: ['коса', 'коса', 'коза', 'коса', 'коса'], oddIndex: 2, hint: 'Приголосний звук у середині відрізняється.' },
+        { words: ['ліс', 'ліс', 'ліс', 'лис', 'ліс'], oddIndex: 3, hint: 'Одне слово — це хижак.' },
+        { words: ['сон', 'сон', 'син', 'сон', 'сон'], oddIndex: 2, hint: 'Подивись на другу літеру.' }
+      ],
+      medium: [
+        { words: ['яблуко', 'груша', 'слива', 'морква', 'персик'], oddIndex: 3, hint: 'Одне з них — овоч, а не фрукт.' },
+        { words: ['стіл', 'стіл', 'стілець', 'стіл', 'стіл'], oddIndex: 2, hint: 'Відрізняється за формою слова.' },
+        { words: ['береза', 'дуб', 'сосна', 'троянда', 'клен'], oddIndex: 3, hint: 'Це квітка, а не дерево.' },
+        { words: ['потяг', 'автобус', 'трамвай', 'човен', 'метро'], oddIndex: 3, hint: 'Зайвий вид транспорту не для суші чи міста.' },
+        { words: ['січень', 'лютий', 'травень', 'грудень', 'жовтень'], oddIndex: 2, hint: 'Зверни увагу на пору року.' }
+      ],
+      hard: [
+        { words: ['компанія', 'кампанія', 'компанія', 'компанія'], oddIndex: 1, hint: 'Перевір правопис: виборча чи ділова?' },
+        { words: ['братній', 'братський', 'братній', 'братній'], oddIndex: 1, hint: 'Слова-пароніми з різними відтінками.' },
+        { words: ['абонент', 'абонемент', 'абонент', 'абонент'], oddIndex: 1, hint: 'Людина чи документ?' },
+        { words: ['ефективний', 'ефектний', 'ефективний', 'ефективний'], oddIndex: 1, hint: 'Дієвий чи вражаючий?' },
+        { words: ['адресат', 'адресант', 'адресат', 'адресат'], oddIndex: 1, hint: 'Той, хто отримує, чи хто відправляє?' }
+      ]
+    };
+
+    const oddState = {
+      round: 0,
+      maxRounds: 5,
+      score: 0,
+      solvedRows: new Set(),
+      currentSets: [],
+      hintUsed: false
+    };
+
+    function initOddGame() {
+      const diff = document.getElementById('odd-difficulty').value;
+      const pool = oddBank[diff];
+      oddState.round = 0;
+      oddState.score = 0;
+      oddState.currentSets = [...pool].sort(() => Math.random() - 0.5);
+      document.getElementById('odd-summary').classList.add('hidden');
+      renderOddRound();
+    }
+
+    function renderOddRound() {
+      oddState.solvedRows.clear();
+      oddState.hintUsed = false;
+      document.getElementById('odd-hint-box').classList.add('hidden');
+      document.getElementById('odd-next-btn').classList.add('hidden');
+      document.getElementById('odd-round').textContent = `${oddState.round + 1} / ${oddState.maxRounds}`;
+      document.getElementById('odd-score').textContent = oddState.score;
+
+      const container = document.getElementById('odd-rows');
+      container.innerHTML = '';
+
+      // Показуємо 2 рядки за раунд для динамічності
+      const rowsCount = 2;
+      for (let r = 0; r < rowsCount; r++) {
+        const setIndex = (oddState.round * rowsCount + r) % oddState.currentSets.length;
+        const item = oddState.currentSets[setIndex];
+
+        const rowEl = document.createElement('div');
+        rowEl.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center gap-2.5';
+        rowEl.dataset.row = r;
+
+        const label = document.createElement('span');
+        label.className = 'text-xs font-bold text-slate-400 mr-1';
+        label.textContent = `Рядок ${r + 1}:`;
+        rowEl.appendChild(label);
+
+        item.words.forEach((word, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = word;
+          btn.className = 'px-4 py-2 rounded-xl bg-white border border-slate-300 hover:border-indigo-400 hover:bg-indigo-50 text-slate-800 font-semibold text-sm transition';
+          btn.addEventListener('click', () => handleOddPick(r, idx, item.oddIndex, btn, rowEl));
+          rowEl.appendChild(btn);
+        });
+
+        container.appendChild(rowEl);
+      }
+    }
+
+    function handleOddPick(rowIdx, pickedIdx, oddIdx, btn, rowEl) {
+      if (oddState.solvedRows.has(rowIdx)) return;
+
+      if (pickedIdx === oddIdx) {
+        oddState.solvedRows.add(rowIdx);
+        const pts = oddState.hintUsed ? 5 : 10;
+        oddState.score += pts;
+        addScore(pts);
+        document.getElementById('odd-score').textContent = oddState.score;
+
+        rowEl.querySelectorAll('button').forEach((b, i) => {
+          b.disabled = true;
+          if (i === oddIdx) {
+            b.className = 'px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold text-sm shadow-sm';
+          }
+        });
+
+        if (oddState.solvedRows.size === 2) {
+          if (oddState.round + 1 < oddState.maxRounds) {
+            document.getElementById('odd-next-btn').classList.remove('hidden');
+          } else {
+            document.getElementById('odd-summary').classList.remove('hidden');
+            document.getElementById('odd-summary-text').textContent =
+              `Ти набрав ${oddState.score} очок у грі «Знайди зайве»!`;
+          }
+        }
+      } else {
+        btn.className = 'px-4 py-2 rounded-xl bg-rose-100 border border-rose-300 text-rose-800 font-semibold text-sm';
+        showToast('Не зовсім так — спробуй ще раз!', 'error');
+      }
+    }
+
+    document.getElementById('odd-hint-btn').addEventListener('click', () => {
+      const setIndex = (oddState.round * 2) % oddState.currentSets.length;
+      const item = oddState.currentSets[setIndex];
+      oddState.hintUsed = true;
+      const box = document.getElementById('odd-hint-box');
+      box.textContent = `Підказка: ${item.hint}`;
+      box.classList.remove('hidden');
+    });
+
+    document.getElementById('odd-next-btn').addEventListener('click', () => {
+      oddState.round++;
+      renderOddRound();
+    });
+
+    document.getElementById('odd-difficulty').addEventListener('change', initOddGame);
+    document.getElementById('odd-restart-btn').addEventListener('click', initOddGame);
+
+    /* =========================================================================
+       ГРА 2: КОЛЬОРОВІ СЛОВА (ТЕСТ СТРУПА)
+       ========================================================================= */
+    const stroopColors = [
+      { key: 'red', label: 'ЧЕРВОНИЙ', hex: '#ef4444', btnClass: 'bg-red-600 hover:bg-red-700 text-white' },
+      { key: 'blue', label: 'СИНІЙ', hex: '#3b82f6', btnClass: 'bg-blue-600 hover:bg-blue-700 text-white' },
+      { key: 'green', label: 'ЗЕЛЕНИЙ', hex: '#22c55e', btnClass: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
+      { key: 'yellow', label: 'ЖОВТИЙ', hex: '#eab308', btnClass: 'bg-amber-400 hover:bg-amber-500 text-slate-950' },
+      { key: 'purple', label: 'ФІОЛЕТОВИЙ', hex: '#a855f7', btnClass: 'bg-purple-600 hover:bg-purple-700 text-white' },
+      { key: 'orange', label: 'ПОМАРАНЧЕВИЙ', hex: '#f97316', btnClass: 'bg-orange-500 hover:bg-orange-600 text-white' }
+    ];
+
+    const stroopState = {
+      running: false,
+      timeLeft: 45,
+      timerId: null,
+      correct: 0,
+      wrong: 0,
+      targetColorKey: 'red'
+    };
+
+    function renderStroopButtons() {
+      const container = document.getElementById('stroop-buttons');
+      container.innerHTML = '';
+      stroopColors.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = c.label;
+        btn.className = `py-3 px-4 rounded-xl font-bold text-sm shadow-sm transition active:scale-95 ${c.btnClass}`;
+        btn.addEventListener('click', () => handleStroopAnswer(c.key));
+        container.appendChild(btn);
+      });
+    }
+
+    function nextStroopStimulus() {
+      const wordObj = stroopColors[Math.floor(Math.random() * stroopColors.length)];
+      let colorObj = stroopColors[Math.floor(Math.random() * stroopColors.length)];
+      if (colorObj.key === wordObj.key) {
+        colorObj = stroopColors[(stroopColors.indexOf(colorObj) + 1) % stroopColors.length];
+      }
+      stroopState.targetColorKey = colorObj.key;
+
+      const wordEl = document.getElementById('stroop-word');
+      wordEl.textContent = wordObj.label;
+      wordEl.style.color = colorObj.hex;
+    }
+
+    function updateStroopStats() {
+      document.getElementById('stroop-timer').textContent = `${stroopState.timeLeft}с`;
+      document.getElementById('stroop-correct').textContent = stroopState.correct;
+      document.getElementById('stroop-wrong').textContent = stroopState.wrong;
+      const total = stroopState.correct + stroopState.wrong;
+      const acc = total > 0 ? Math.round((stroopState.correct / total) * 100) : 0;
+      document.getElementById('stroop-accuracy').textContent = `${acc}%`;
+    }
+
+    function startStroop() {
+      stopStroop();
+      stroopState.running = true;
+      stroopState.timeLeft = parseInt(document.getElementById('stroop-mode').value, 10);
+      stroopState.correct = 0;
+      stroopState.wrong = 0;
+      updateStroopStats();
+      nextStroopStimulus();
+      document.getElementById('stroop-feedback').textContent = 'Обирай колір шрифту!';
+      document.getElementById('stroop-start-btn').textContent = 'Перезапустити';
+
+      stroopState.timerId = setInterval(() => {
+        stroopState.timeLeft--;
+        updateStroopStats();
+        if (stroopState.timeLeft <= 0) {
+          stopStroop();
+          document.getElementById('stroop-feedback').textContent =
+            `Раунд завершено! Правильно: ${stroopState.correct}, помилок: ${stroopState.wrong}.`;
+          showToast('Раунд тесту Струпа завершено!', 'success');
+        }
+      }, 1000);
+    }
+
+    function stopStroop() {
+      stroopState.running = false;
+      if (stroopState.timerId) {
+        clearInterval(stroopState.timerId);
+        stroopState.timerId = null;
+      }
+    }
+
+    function handleStroopAnswer(key) {
+      if (!stroopState.running) {
+        showToast('Спочатку натисни «Почати раунд».', 'info');
+        return;
+      }
+      if (key === stroopState.targetColorKey) {
+        stroopState.correct++;
+        addScore(2);
+        document.getElementById('stroop-feedback').textContent = '✓ Вірно! +2 бали';
+      } else {
+        stroopState.wrong++;
+        document.getElementById('stroop-feedback').textContent = '✕ Уважніше — дивись на колір літер';
+      }
+      updateStroopStats();
+      nextStroopStimulus();
+    }
+
+    document.getElementById('stroop-start-btn').addEventListener('click', startStroop);
+
+    /* =========================================================================
+       ГРА 3: КОРЕКТУРНА ПРОБА
+       ========================================================================= */
+    const proofState = {
+      tool: 'cross', // 'cross' | 'circle' | 'erase'
+      letters: [],
+      marks: {}, // index -> 'cross' | 'circle'
+      timeLeft: 60,
+      timerId: null
+    };
+
+    function setProofTool(tool) {
+      proofState.tool = tool;
+      const crossBtn = document.getElementById('tool-cross');
+      const circleBtn = document.getElementById('tool-circle');
+      const eraseBtn = document.getElementById('tool-erase');
+
+      crossBtn.className = tool === 'cross'
+        ? 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white shadow-sm transition'
+        : 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition';
+      circleBtn.className = tool === 'circle'
+        ? 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white shadow-sm transition'
+        : 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition';
+      eraseBtn.className = tool === 'erase'
+        ? 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-800 text-white shadow-sm transition'
+        : 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition';
+    }
+
+    function initProofGame() {
+      if (proofState.timerId) clearInterval(proofState.timerId);
+      const count = parseInt(document.getElementById('proof-size').value, 10);
+      const pool = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'К', 'М', 'О', 'Т'];
+      proofState.letters = Array.from({ length: count }, () => pool[Math.floor(Math.random() * pool.length)]);
+      proofState.marks = {};
+      proofState.timeLeft = 60;
+      document.getElementById('proof-timer').textContent = '60с';
+      document.getElementById('proof-result').classList.add('hidden');
+
+      renderProofGrid();
+
+      proofState.timerId = setInterval(() => {
+        proofState.timeLeft--;
+        document.getElementById('proof-timer').textContent = `${proofState.timeLeft}с`;
+        if (proofState.timeLeft <= 0) {
+          clearInterval(proofState.timerId);
+          checkProofResult();
+        }
+      }, 1000);
+    }
+
+    function renderProofGrid() {
+      const grid = document.getElementById('proof-grid');
+      grid.innerHTML = '';
+
+      proofState.letters.forEach((letter, idx) => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.textContent = letter;
+        const mark = proofState.marks[idx];
+        tile.className = `letter-tile h-12 rounded-xl border border-slate-300 bg-white font-bold text-lg text-slate-800 flex items-center justify-center ${
+          mark === 'cross' ? 'marked-cross' : mark === 'circle' ? 'marked-circle' : ''
+        }`;
+
+        tile.addEventListener('click', () => {
+          if (proofState.tool === 'erase') {
+            delete proofState.marks[idx];
+          } else if (proofState.marks[idx] === proofState.tool) {
+            delete proofState.marks[idx];
+          } else {
+            proofState.marks[idx] = proofState.tool;
+          }
+          renderProofGrid();
+        });
+
+        grid.appendChild(tile);
+      });
+    }
+
+    function checkProofResult() {
+      let correctA = 0;
+      let totalA = 0;
+      let correctB = 0;
+      let totalB = 0;
+      let mistakes = 0;
+
+      proofState.letters.forEach((letter, idx) => {
+        const mark = proofState.marks[idx];
+        if (letter === 'А') {
+          totalA++;
+          if (mark === 'cross') correctA++;
+        } else if (letter === 'Б') {
+          totalB++;
+          if (mark === 'circle') correctB++;
+        }
+        if (mark === 'cross' && letter !== 'А') mistakes++;
+        if (mark === 'circle' && letter !== 'Б') mistakes++;
+      });
+
+      const earned = Math.max(0, (correctA + correctB) * 2 - mistakes * 2);
+      addScore(earned);
+
+      const resBox = document.getElementById('proof-result');
+      resBox.classList.remove('hidden');
+      resBox.innerHTML = `
+        <div class="font-bold text-slate-900 text-base">Результат перевірки (+${earned} балів)</div>
+        <div>Закреслено «А»: <strong>${correctA} / ${totalA}</strong></div>
+        <div>Обведено «Б»: <strong>${correctB} / ${totalB}</strong></div>
+        <div>Помилкових позначок: <strong>${mistakes}</strong></div>
+      `;
+      showToast('Коректурну пробу перевірено!', 'success');
+    }
+
+    document.getElementById('tool-cross').addEventListener('click', () => setProofTool('cross'));
+    document.getElementById('tool-circle').addEventListener('click', () => setProofTool('circle'));
+    document.getElementById('tool-erase').addEventListener('click', () => setProofTool('erase'));
+    document.getElementById('proof-check-btn').addEventListener('click', checkProofResult);
+    document.getElementById('proof-size').addEventListener('change', initProofGame);
+
+    /* =========================================================================
+       ГРА 4: СЛУХОВИЙ ДИКТАНТ НА УВАГУ
+       ========================================================================= */
+    const dictationBank = {
+      animals: ['кішка', 'собака', 'лисиця', 'вовк', 'ведмідь', 'їжак', 'заєць', 'олень'],
+      fruits: ['яблуко', 'банан', 'апельсин', 'груша', 'персик', 'ківі', 'манго', 'лимон'],
+      distractors: ['стіл', 'хмара', 'книга', 'дерево', 'олівець', 'вікно', 'камінь', 'годинник', 'лампа']
+    };
+
+    const dictState = {
+      running: false,
+      timerId: null,
+      currentWord: '',
+      isTarget: false,
+      caughtThisWord: false,
+      hits: 0,
+      misses: 0,
+      skipped: 0
+    };
+
+    function speakWord(word) {
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(word);
+          utter.lang = 'uk-UA';
+          utter.rate = 0.95;
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) {
+        // Резервний варіант — візуальний показ уже активний
+      }
+    }
+
+    function updateDictStats() {
+      document.getElementById('dict-hits').textContent = dictState.hits;
+      document.getElementById('dict-misses').textContent = dictState.misses;
+      document.getElementById('dict-skipped').textContent = dictState.skipped;
+    }
+
+    function stepDictation() {
+      // Якщо попереднє цільове слово не спіймали — зараховуємо пропуск
+      if (dictState.isTarget && !dictState.caughtThisWord) {
+        dictState.skipped++;
+        updateDictStats();
+      }
+
+      const topic = document.getElementById('dictation-topic').value;
+      const targets = dictationBank[topic];
+      const isTarget = Math.random() < 0.45;
+      const word = isTarget
+        ? targets[Math.floor(Math.random() * targets.length)]
+        : dictationBank.distractors[Math.floor(Math.random() * dictationBank.distractors.length)];
+
+      dictState.currentWord = word;
+      dictState.isTarget = isTarget;
+      dictState.caughtThisWord = false;
+
+      document.getElementById('dict-word').textContent = word;
+      document.getElementById('dict-status').textContent =
+        topic === 'animals' ? 'Шукай: ТВАРИНИ' : 'Шукай: ФРУКТИ';
+
+      speakWord(word);
+    }
+
+    function startDictation() {
+      stopDictation();
+      dictState.running = true;
+      dictState.hits = 0;
+      dictState.misses = 0;
+      dictState.skipped = 0;
+      dictState.isTarget = false;
+      dictState.caughtThisWord = false;
+      updateDictStats();
+
+      document.getElementById('dict-clap-btn').disabled = false;
+      document.getElementById('dict-stop-btn').disabled = false;
+      document.getElementById('dict-word').classList.add('pulse-soft');
+
+      const speed = parseInt(document.getElementById('dictation-speed').value, 10);
+      stepDictation();
+      dictState.timerId = setInterval(stepDictation, speed);
+    }
+
+    function stopDictation() {
+      dictState.running = false;
+      if (dictState.timerId) {
+        clearInterval(dictState.timerId);
+        dictState.timerId = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      document.getElementById('dict-clap-btn').disabled = true;
+      document.getElementById('dict-stop-btn').disabled = true;
+      document.getElementById('dict-word').classList.remove('pulse-soft');
+      document.getElementById('dict-status').textContent = 'Зупинено';
+    }
+
+    document.getElementById('dict-start-btn').addEventListener('click', startDictation);
+    document.getElementById('dict-stop-btn').addEventListener('click', stopDictation);
+
+    document.getElementById('dict-clap-btn').addEventListener('click', () => {
+      if (!dictState.running || dictState.caughtThisWord) return;
+      dictState.caughtThisWord = true;
+
+      if (dictState.isTarget) {
+        dictState.hits++;
+        addScore(5);
+        showToast(`Влучно! «${dictState.currentWord}» — +5 балів`, 'success');
+      } else {
+        dictState.misses++;
+        showToast(`Помилка: «${dictState.currentWord}» не з обраної теми.`, 'error');
+      }
+      updateDictStats();
+    });
+
+    // Глобальна кнопка «Почати заново»
+    document.getElementById('btn-reset-all').addEventListener('click', () => {
+      state.totalScore = 0;
+      document.getElementById('total-score').textContent = '0';
+      initOddGame();
+      stopStroop();
+      stroopState.correct = 0;
+      stroopState.wrong = 0;
+      stroopState.timeLeft = parseInt(document.getElementById('stroop-mode').value, 10);
+      updateStroopStats();
+      document.getElementById('stroop-word').textContent = 'СИНІЙ';
+      document.getElementById('stroop-word').style.color = '#3b82f6';
+      document.getElementById('stroop-feedback').textContent = 'Натисни «Старт», щоб почати';
+      initProofGame();
+      stopDictation();
+      dictState.hits = 0;
+      dictState.misses = 0;
+      dictState.skipped = 0;
+      updateDictStats();
+      document.getElementById('dict-word').textContent = '—';
+      document.getElementById('dict-status').textContent = 'Готово до запуску';
+      showToast('Усі ігри та бали скинуто.', 'info');
+    });
+
+    // Ініціалізація при завантаженні
+    renderStroopButtons();
+    initOddGame();
+    updateStroopStats();
+    initProofGame();
+    updateDictStats();
+  </script>
+</body>
+</html>
